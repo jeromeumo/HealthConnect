@@ -12,6 +12,7 @@ builder.Services.AddOpenApi();
 
 builder.Services.AddSingleton<SqlConnectionFactory>();
 builder.Services.AddSingleton<SqlRegistrationRepository>();
+builder.Services.AddSingleton<SqlDeliveryRepository>();
 builder.Services.AddSingleton<Hl7MessageService>();
 builder.Services.AddSingleton<PatientService>();
 builder.Services.AddSingleton<MllpClient>();

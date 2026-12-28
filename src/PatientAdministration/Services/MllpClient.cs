@@ -10,6 +10,16 @@ public record MllpSendResult(
     string Acknowledgement
 );
 
+public sealed class MllpConnectionException : IOException
+{
+    public MllpConnectionException(
+        string message,
+        Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
 public class MllpClient
 {
     private const string Host = "127.0.0.1";
@@ -29,7 +39,22 @@ public class MllpClient
 
         using var client = new TcpClient();
 
-        await client.ConnectAsync(Host, Port, token);
+        try
+        {
+            await client.ConnectAsync(Host, Port, token);
+        }
+        catch (SocketException ex)
+        {
+            throw new MllpConnectionException(
+                "Unable to connect to the integration engine.",
+                ex);
+        }
+        catch (OperationCanceledException ex)
+        {
+            throw new MllpConnectionException(
+                "Connection timed out or was cancelled.",
+                ex);
+        }
 
         using var stream = client.GetStream();
 
