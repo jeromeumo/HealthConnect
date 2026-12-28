@@ -10,6 +10,9 @@ builder.Services.AddOpenApi();
 builder.Services.AddSingleton<PatientService>();
 builder.Services.AddSingleton<Hl7MessageService>();
 builder.Services.AddSingleton<PatientService>();
+builder.Services.AddSingleton<Hl7MessageService>();
+builder.Services.AddSingleton<PatientService>();
+builder.Services.AddSingleton<MllpClient>();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
