@@ -5,7 +5,20 @@ namespace PatientAdministration.Services;
 
 public class PatientService
 {
-    private readonly ConcurrentDictionary<Guid, Patient> _patients = new();
+    private readonly ConcurrentDictionary<Guid, RegistrationRecord>
+        _patients = new();
+
+    private readonly Hl7MessageService _hl7MessageService;
+
+    private record RegistrationRecord(
+        Patient Patient,
+        Hl7Message Message
+    );
+
+    public PatientService(Hl7MessageService hl7MessageService)
+    {
+        _hl7MessageService = hl7MessageService;
+    }
 
     public Patient Register(RegisterPatientRequest request)
     {
@@ -22,20 +35,33 @@ public class PatientService
             RegisteredAt = DateTimeOffset.UtcNow
         };
 
-        _patients[patient.Id] = patient;
+        var message = _hl7MessageService
+            .GenerateRegistration(patient);
+
+        _patients[patient.Id] =
+            new RegistrationRecord(patient, message);
 
         return patient;
     }
 
     public IEnumerable<Patient> GetAll()
     {
-        return _patients.Values.ToArray();
+        return _patients.Values
+            .Select(record => record.Patient)
+            .ToArray();
     }
 
     public Patient? GetById(Guid id)
     {
-        return _patients.TryGetValue(id, out var patient)
-            ? patient
+        return _patients.TryGetValue(id, out var record)
+            ? record.Patient
+            : null;
+    }
+
+    public Hl7Message? GetHl7Message(Guid id)
+    {
+        return _patients.TryGetValue(id, out var record)
+            ? record.Message
             : null;
     }
 }

@@ -19,6 +19,7 @@ public class PatientsController : ControllerBase
     public ActionResult<Patient> Register(
         RegisterPatientRequest request)
     {
+        // Validate date of birth
         if (request.DateOfBirth.HasValue &&
             request.DateOfBirth.Value >
             DateOnly.FromDateTime(DateTime.UtcNow))
@@ -30,6 +31,18 @@ public class PatientsController : ControllerBase
             return ValidationProblem(ModelState);
         }
 
+        // Prevent control characters in patient names
+        if (request.FirstName.Any(char.IsControl) ||
+            request.LastName.Any(char.IsControl))
+        {
+            ModelState.AddModelError(
+                "PatientName",
+                "Patient names cannot contain control characters.");
+
+            return ValidationProblem(ModelState);
+        }
+
+        // Register patient and generate HL7 message
         var patient = _patientService.Register(request);
 
         return CreatedAtAction(
@@ -55,5 +68,21 @@ public class PatientsController : ControllerBase
         }
 
         return Ok(patient);
+    }
+
+    [HttpGet("{id:guid}/hl7")]
+    public IActionResult GetHl7Message(Guid id)
+    {
+        var message = _patientService.GetHl7Message(id);
+
+        if (message == null)
+        {
+            return NotFound();
+        }
+
+        return Content(
+            message.Payload,
+            "text/plain",
+            System.Text.Encoding.UTF8);
     }
 }
