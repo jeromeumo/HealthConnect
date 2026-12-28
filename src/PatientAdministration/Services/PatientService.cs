@@ -1,26 +1,24 @@
-using System.Collections.Concurrent;
+using PatientAdministration.Data;
 using PatientAdministration.Models;
 
 namespace PatientAdministration.Services;
 
 public class PatientService
 {
-    private readonly ConcurrentDictionary<Guid, RegistrationRecord>
-        _patients = new();
-
+    private readonly SqlRegistrationRepository _repository;
     private readonly Hl7MessageService _hl7MessageService;
 
-    private record RegistrationRecord(
-        Patient Patient,
-        Hl7Message Message
-    );
-
-    public PatientService(Hl7MessageService hl7MessageService)
+    public PatientService(
+        SqlRegistrationRepository repository,
+        Hl7MessageService hl7MessageService)
     {
+        _repository = repository;
         _hl7MessageService = hl7MessageService;
     }
 
-    public Patient Register(RegisterPatientRequest request)
+    public async Task<Patient> RegisterAsync(
+        RegisterPatientRequest request,
+        CancellationToken token = default)
     {
         var id = Guid.NewGuid();
 
@@ -35,33 +33,34 @@ public class PatientService
             RegisteredAt = DateTimeOffset.UtcNow
         };
 
-        var message = _hl7MessageService
-            .GenerateRegistration(patient);
+        var message =
+            _hl7MessageService.GenerateRegistration(patient);
 
-        _patients[patient.Id] =
-            new RegistrationRecord(patient, message);
+        await _repository.SaveAsync(patient, message, token);
 
         return patient;
     }
 
-    public IEnumerable<Patient> GetAll()
+    public Task<IReadOnlyList<Patient>> GetAllAsync(
+        CancellationToken token = default)
     {
-        return _patients.Values
-            .Select(record => record.Patient)
-            .ToArray();
+        return _repository.GetPatientsAsync(null, token);
     }
 
-    public Patient? GetById(Guid id)
+    public async Task<Patient?> GetByIdAsync(
+        Guid id,
+        CancellationToken token = default)
     {
-        return _patients.TryGetValue(id, out var record)
-            ? record.Patient
-            : null;
+        var patients =
+            await _repository.GetPatientsAsync(id, token);
+
+        return patients.SingleOrDefault();
     }
 
-    public Hl7Message? GetHl7Message(Guid id)
+    public Task<Hl7Message?> GetHl7MessageAsync(
+        Guid id,
+        CancellationToken token = default)
     {
-        return _patients.TryGetValue(id, out var record)
-            ? record.Message
-            : null;
+        return _repository.GetHl7MessageAsync(id, token);
     }
 }

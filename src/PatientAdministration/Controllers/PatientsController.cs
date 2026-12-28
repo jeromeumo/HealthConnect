@@ -21,8 +21,9 @@ public class PatientsController : ControllerBase
     }
 
     [HttpPost]
-    public ActionResult<Patient> Register(
-        RegisterPatientRequest request)
+    public async Task<ActionResult<Patient>> Register(
+        RegisterPatientRequest request,
+        CancellationToken token)
     {
         if (request.DateOfBirth.HasValue &&
             request.DateOfBirth.Value >
@@ -45,7 +46,8 @@ public class PatientsController : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        var patient = _patientService.Register(request);
+        var patient = await _patientService
+            .RegisterAsync(request, token);
 
         return CreatedAtAction(
             nameof(GetById),
@@ -54,28 +56,32 @@ public class PatientsController : ControllerBase
     }
 
     [HttpGet]
-    public ActionResult<IEnumerable<Patient>> GetAll()
+    public async Task<ActionResult<IEnumerable<Patient>>> GetAll(
+        CancellationToken token)
     {
-        return Ok(_patientService.GetAll());
+        return Ok(await _patientService.GetAllAsync(token));
     }
 
     [HttpGet("{id:guid}")]
-    public ActionResult<Patient> GetById(Guid id)
+    public async Task<ActionResult<Patient>> GetById(
+        Guid id,
+        CancellationToken token)
     {
-        var patient = _patientService.GetById(id);
+        var patient = await _patientService
+            .GetByIdAsync(id, token);
 
-        if (patient == null)
-        {
-            return NotFound();
-        }
-
-        return Ok(patient);
+        return patient == null
+            ? NotFound()
+            : Ok(patient);
     }
 
     [HttpGet("{id:guid}/hl7")]
-    public IActionResult GetHl7Message(Guid id)
+    public async Task<IActionResult> GetHl7Message(
+        Guid id,
+        CancellationToken token)
     {
-        var message = _patientService.GetHl7Message(id);
+        var message = await _patientService
+            .GetHl7MessageAsync(id, token);
 
         if (message == null)
         {
@@ -91,9 +97,10 @@ public class PatientsController : ControllerBase
     [HttpPost("{id:guid}/send")]
     public async Task<IActionResult> SendHl7Message(
         Guid id,
-        CancellationToken cancellationToken)
+        CancellationToken token)
     {
-        var message = _patientService.GetHl7Message(id);
+        var message = await _patientService
+            .GetHl7MessageAsync(id, token);
 
         if (message == null)
         {
@@ -102,18 +109,15 @@ public class PatientsController : ControllerBase
 
         try
         {
-            var result = await _mllpClient.SendAsync(
-                message, cancellationToken);
+            var result = await _mllpClient
+                .SendAsync(message, token);
 
-            if (result.AcknowledgementCode == "AA")
-            {
-                return Ok(result);
-            }
-
-            return StatusCode(502, result);
+            return result.AcknowledgementCode == "AA"
+                ? Ok(result)
+                : StatusCode(502, result);
         }
         catch (OperationCanceledException)
-            when (!cancellationToken.IsCancellationRequested)
+            when (!token.IsCancellationRequested)
         {
             return Problem(
                 statusCode: 504,
