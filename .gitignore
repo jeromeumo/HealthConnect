@@ -1,0 +1,30 @@
+# .NET build files
+**/bin/
+**/obj/
+
+# Visual Studio and VS Code
+.vs/
+.vscode/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Environment variables and secrets
+.env
+.env.*
+*.pfx
+*.key
+appsettings.Local.json
+
+# Database and logs
+*.db
+*.mdf
+*.ldf
+*.log
+
+# Test results
+TestResults/
+coverage/
