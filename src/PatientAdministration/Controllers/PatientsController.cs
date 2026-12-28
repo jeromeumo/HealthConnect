@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using System.Net.Sockets;
 using PatientAdministration.Models;
 using PatientAdministration.Services;
 
@@ -9,17 +10,20 @@ namespace PatientAdministration.Controllers;
 public class PatientsController : ControllerBase
 {
     private readonly PatientService _patientService;
+    private readonly MllpClient _mllpClient;
 
-    public PatientsController(PatientService patientService)
+    public PatientsController(
+        PatientService patientService,
+        MllpClient mllpClient)
     {
         _patientService = patientService;
+        _mllpClient = mllpClient;
     }
 
     [HttpPost]
     public ActionResult<Patient> Register(
         RegisterPatientRequest request)
     {
-        // Validate date of birth
         if (request.DateOfBirth.HasValue &&
             request.DateOfBirth.Value >
             DateOnly.FromDateTime(DateTime.UtcNow))
@@ -31,7 +35,6 @@ public class PatientsController : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        // Prevent control characters in patient names
         if (request.FirstName.Any(char.IsControl) ||
             request.LastName.Any(char.IsControl))
         {
@@ -42,7 +45,6 @@ public class PatientsController : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        // Register patient and generate HL7 message
         var patient = _patientService.Register(request);
 
         return CreatedAtAction(
@@ -84,5 +86,45 @@ public class PatientsController : ControllerBase
             message.Payload,
             "text/plain",
             System.Text.Encoding.UTF8);
+    }
+
+    [HttpPost("{id:guid}/send")]
+    public async Task<IActionResult> SendHl7Message(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var message = _patientService.GetHl7Message(id);
+
+        if (message == null)
+        {
+            return NotFound();
+        }
+
+        try
+        {
+            var result = await _mllpClient.SendAsync(
+                message, cancellationToken);
+
+            if (result.AcknowledgementCode == "AA")
+            {
+                return Ok(result);
+            }
+
+            return StatusCode(502, result);
+        }
+        catch (OperationCanceledException)
+            when (!cancellationToken.IsCancellationRequested)
+        {
+            return Problem(
+                statusCode: 504,
+                title: "Integration engine timeout");
+        }
+        catch (Exception ex)
+            when (ex is SocketException or IOException)
+        {
+            return Problem(
+                statusCode: 502,
+                title: "HL7 transmission failed");
+        }
     }
 }
